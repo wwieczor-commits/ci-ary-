@@ -73,6 +73,9 @@ header.top{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;align-it
 .badge.fps{left:8px}
 .badge.recb{right:8px;background:var(--bad);display:none}
 .badge.recb.on{display:block;animation:blink 1.2s infinite}
+.blurBtn{position:absolute;right:8px;bottom:8px;z-index:2;display:none;align-items:center;gap:6px;padding:7px 11px;min-height:36px;border-radius:9px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.65);color:#fff;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.blurBtn.show{display:inline-flex}
+.blurBtn.off{opacity:.8}
 .filebar{display:none;gap:8px;align-items:center;padding:6px 10px;background:var(--panel)}
 .filebar.on{display:flex}
 .filebar input[type=range]{flex:1;accent-color:var(--accent);height:28px}
@@ -266,6 +269,7 @@ nav.tabs button.on{color:var(--accent)}
       <div class="ph" id="ph"><strong>Uruchom kamerę</strong><span>albo wczytaj nagranie z galerii.<br><span id="phHint">Telefon z boku, na wysokości bioder, 3–4 m od sztangi. W kadrze cała sylwetka i talerz.</span></span></div>
       <span class="badge fps mono" id="fps">— fps</span>
       <span class="badge recb mono" id="recBadge">● SERIA 0.0 s</span>
+      <button class="blurBtn" id="blurBtn" type="button" aria-pressed="true">Rozmycie tła: wł.</button>
     </div>
     <div class="filebar" id="filebar">
       <button class="btn small icon" id="playBtn" aria-label="Odtwórz">▶</button>
@@ -375,7 +379,7 @@ nav.tabs button.on{color:var(--accent)}
         <li><b>Dokładnie z boku.</b> Telefon na statywie lub opartym o coś stabilnym, prostopadle do sztangi, na wysokości bioder, 3–4 m od ćwiczącego. Tor gryfu i odległość od środka stopy mają sens tylko w widoku z boku.</li>
         <li><b>Cała sylwetka w kadrze</b> – od stóp po dłonie nad głową (przy wyciskaniu nad głowę) i cały talerz. Gdy wszystko widać, ramka obrazu robi się zielona.</li>
         <li><b>Wyciskanie na ławce:</b> telefon z boku ławki, na wysokości ławki, tak żeby widać było barki, łokcie, dłonie i biodra.</li>
-        <li><b>Inne osoby w kadrze:</b> aplikacja śledzi jedną osobę – na starcie największą (najbliżej kamery). Jeśli wybierze złą, <b>dotknij ćwiczącego na obrazie</b>. Tło i inne osoby są rozmyte (także na zdjęciach w raporcie) – można to wyłączyć w Ustawieniach.</li>
+        <li><b>Inne osoby w kadrze:</b> aplikacja śledzi jedną osobę – na starcie największą (najbliżej kamery). Jeśli wybierze złą, <b>dotknij ćwiczącego na obrazie</b>. Tło i inne osoby są rozmyte (także na zdjęciach w raporcie) – wyłączysz to przyciskiem <b>„Rozmycie tła”</b> w rogu obrazu albo w Ustawieniach.</li>
         <li>Dobre światło, mało ludzi w tle, ciemne talerze na jasnym tle (albo odwrotnie) ułatwiają śledzenie.</li>
         <li><b>Film z galerii:</b> nagraj serię aparatem (najlepiej 60 kl/s), wczytaj, przewiń do początku serii i kliknij „Analizuj film”.</li>
       </ul>
@@ -509,6 +513,11 @@ function saveSettings(){
   try{ localStorage.setItem(SET_KEY, JSON.stringify(settings)); }catch(e){}
 }
 ['#height','#plateD','#voice','#countdown','#rate','#blur'].forEach(s => $(s).addEventListener('change', saveSettings));
+// przycisk rozmycia tła na obrazie (to samo co przełącznik w Ustawieniach)
+function syncBlurBtn(){ const on = $('#blur').checked, b = $('#blurBtn'); b.textContent = 'Rozmycie tła: ' + (on ? 'wł.' : 'wył.'); b.classList.toggle('off', !on); b.setAttribute('aria-pressed', on); }
+$('#blur').addEventListener('change', () => { syncBlurBtn(); if(src==='file' && video.paused) lastVidTime = -1; });
+$('#blurBtn').addEventListener('click', e => { e.stopPropagation(); const c = $('#blur'); c.checked = !c.checked; c.dispatchEvent(new Event('change')); });
+syncBlurBtn();
 $('#weight').addEventListener('change', () => { settings.weights[ex] = $('#weight').value; saveSettings(); });
 
 /* ---------- filtr One Euro (jak w BikeRc) ---------- */
@@ -593,7 +602,7 @@ function stopAll(){
   updateRecBtn();
 }
 $('#camBtn').onclick = () => {
-  if(src==='cam'){ stopAll(); running=false; $('#ph').style.display=''; releaseWake(); return; }
+  if(src==='cam'){ stopAll(); running=false; $('#ph').style.display=''; $('#blurBtn').classList.remove('show'); releaseWake(); return; }
   startCam();
 };
 $('#flipBtn').onclick = () => { facing = facing==='environment' ? 'user' : 'environment'; toast(facing==='user' ? 'Kamera przednia' : 'Kamera tylna'); if(src==='cam') startCam(); };
@@ -619,7 +628,7 @@ function openFile(f){
     const mov = /\.(mov|hevc)$/i.test(f.name);
     toast(mov ? 'Ta przeglądarka nie odtwarza tego filmu (iPhone nagrywa w HEVC). Otwórz aplikację w Safari albo Chrome na Macu/iPhonie, albo nagrywaj w „Najbardziej zgodny” (Ustawienia → Aparat → Formaty).'
               : 'Ta przeglądarka nie odtwarza tego formatu filmu. Spróbuj pliku MP4.', 9000);
-    stopAll(); running = false; $('#ph').style.display = '';
+    stopAll(); running = false; $('#ph').style.display = ''; $('#blurBtn').classList.remove('show');
   };
   video.load();
 }
@@ -677,7 +686,7 @@ function setEx(e){
 /* =========================================================
    PĘTLA
    ========================================================= */
-function startLoop(){ $('#ph').style.display='none'; resetFilters(); lastVidTime=-1; if(!running){ running=true; requestAnimationFrame(loop); } }
+function startLoop(){ $('#ph').style.display='none'; $('#blurBtn').classList.add('show'); resetFilters(); lastVidTime=-1; if(!running){ running=true; requestAnimationFrame(loop); } }
 function loop(){
   if(!running) return;
   requestAnimationFrame(loop);
