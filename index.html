@@ -459,7 +459,7 @@ let PoseLandmarker = null, fileset = null, landmarker = null, loadToken = 0;
 let modelKind = 'full', devPref = 'GPU';
 let stream = null, facing = 'environment', src = null, fileUrl = null, fileName = '';
 let running = false, lastVidTime = -1, lastTs = 0, fpsN = 0, fpsT = performance.now(), lastUi = 0;
-let filters = [], pts = null, cur = null, wakeLock = null;
+let filters = [], legMem = null, pts = null, cur = null, wakeLock = null;
 let ex = 'squat';
 let recording = false, countdownEnd = 0, recStart = 0, samples = [], fsm = null, liveReps = [], snaps = [], snapCanvas = null, snapBest = -1, snapPending = false;
 let nearSide = 'L', nearVotes = 0, faceBuf = [];
@@ -524,7 +524,7 @@ class OneEuro{
     this.x = a*x + (1-a)*this.x; this.t=t; return this.x;
   }
 }
-function resetFilters(){ const mc=+$('#smooth').value; filters = Array.from({length:33},()=>[new OneEuro(mc),new OneEuro(mc)]); }
+function resetFilters(){ const mc=+$('#smooth').value; filters = Array.from({length:33},()=>[new OneEuro(mc),new OneEuro(mc)]); legMem = null; }
 resetFilters();
 $('#smooth').onchange = () => { resetFilters(); saveSettings(); };
 
@@ -770,10 +770,76 @@ function drawFrame(w, h){
 function process(lm, w, h, t){
   pts = lm.map((p,i) => ({ x:filters[i][0].f(p.x*w, t), y:filters[i][1].f(p.y*h, t), z:p.z, v:p.visibility ?? 1 }));
   const raw = lm.map(p => ({ x:p.x*w, y:p.y*h, z:p.z, v:p.visibility ?? 1 }));
+  fixLegs(pts, t);
   const F = features(pts, w, h, t, raw);
   cur = F;
   if(!F) return;
   if(recording && !countdownEnd) record(F);
+}
+
+/* ---------- noga zasłonięta (talerzem, gryfem) ----------
+   Gdy kolano, kostka albo stopa są zasłonięte, MediaPipe gubi je albo zgaduje.
+   Długości uda i podudzia znamy z klatek, w których noga była widoczna (albo z proporcji ciała),
+   stopy w przysiadzie i martwym ciągu stoją w miejscu. Kolano liczymy więc z biodra i kostki:
+   punkt odległy o długość uda od biodra i o długość podudzia od kostki, wysunięty do przodu (w stronę palców).
+   Punkty szacowane mają v = 0,6 i znacznik est (rysowane przerywaną linią). */
+const LEGS = {L:{hip:23, knee:25, ank:27, heel:29, toe:31, sh:11}, R:{hip:24, knee:26, ank:28, heel:30, toe:32, sh:12}};
+const EST_V = .6;
+function fixLegs(P, t){
+  if(!legMem || t < legMem.t) legMem = {t, L:{n:0, foot:{}}, R:{n:0, foot:{}}};
+  legMem.t = t;
+  const fsum = faceBuf.reduce((a,b)=>a+b,0), fwd = fsum >= 0 ? 1 : -1;
+  const inPlate = p => plate.on && plate.r > 0 && Math.hypot(p.x-plate.cx, p.y-plate.cy) < plate.r*.95;
+  const hidden = p => p.v < VIS_MIN || inPlate(p);
+  const est = (i, x, y) => { P[i] = {x, y, z:P[i].z, v:EST_V, est:true}; };
+  for(const s of ['L','R']){
+    const S = LEGS[s], M = legMem[s];
+    const hip = P[S.hip], sh = P[S.sh];
+    if(hidden(hip)) continue;
+    // stopy: zapamiętaj pozycję, gdy widoczne; gdy zasłonięte – weź ostatnią znaną
+    for(const k of ['ank','heel','toe']){
+      const p = P[S[k]];
+      if(!hidden(p) && p.y > hip.y){
+        const m = M.foot[k]; M.foot[k] = m ? {x:m.x*.8 + p.x*.2, y:m.y*.8 + p.y*.2} : {x:p.x, y:p.y};
+      } else if(M.foot[k]) est(S[k], M.foot[k].x, M.foot[k].y);
+      else if(p.v >= .1 && p.y > hip.y) P[S[k]] = {...p, v:EST_V, est:true}; // brak pamięci: przyjmij odgadnięty punkt
+    }
+    // kostka nigdy niewidoczna, ale widać piętę i palce: kostka nad piętą, ok. 1/3 długości stopy wyżej
+    const he = P[S.heel], to = P[S.toe];
+    if(hidden(P[S.ank]) && !P[S.ank].est && !hidden(he) && !hidden(to)){
+      const fl = dist(he, to), ux = (to.x-he.x)/(fl||1), uy = (to.y-he.y)/(fl||1), up = uy*0 - 1;
+      est(S.ank, he.x + .15*fl*ux, Math.min(he.y, to.y) + .15*fl*uy + up*.33*fl);
+    }
+    const knee = P[S.knee], ank = P[S.ank];
+    // długości kości: domyślnie z proporcji ciała (tułów), potem z klatek z widoczną nogą
+    const trunk = hidden(sh) ? 0 : dist(sh, hip);
+    if(!M.thigh && trunk){ M.thigh = trunk*.245/TORSO_RATIO; M.shin = trunk*.246/TORSO_RATIO; }
+    if(!M.thigh) continue;
+    const th = dist(hip, knee), sn = dist(knee, ank);
+    const fits = Math.abs(th - M.thigh) < M.thigh*(M.n >= 10 ? .25 : .45) && Math.abs(sn - M.shin) < M.shin*(M.n >= 10 ? .25 : .45);
+    if(!hidden(knee) && !ank.est && !hidden(ank) && fits){
+      const a = Math.min(.2, 1/(M.n+1)); M.thigh += a*(th - M.thigh); M.shin += a*(sn - M.shin); M.n++;
+      continue;
+    }
+    // kolano zasłonięte albo nie pasuje do długości kości → licz z biodra i kostki
+    if(!hidden(knee) && fits) continue;
+    if(ank.v < EST_V && !ank.est && hidden(ank)) continue;
+    const r1 = M.thigh, r2 = M.shin, dx = ank.x - hip.x, dy = ank.y - hip.y, d = Math.hypot(dx, dy);
+    if(!d) continue;
+    let kx, ky;
+    if(d >= r1 + r2 || d <= Math.abs(r1 - r2)){ kx = hip.x + dx*r1/(r1+r2); ky = hip.y + dy*r1/(r1+r2); }
+    else {
+      const a = (r1*r1 - r2*r2 + d*d)/(2*d), hh = Math.sqrt(Math.max(0, r1*r1 - a*a));
+      const mx = hip.x + dx*a/d, my = hip.y + dy*a/d, nx = -dy/d, ny = dx/d;
+      const c1 = {x:mx + nx*hh, y:my + ny*hh}, c2 = {x:mx - nx*hh, y:my - ny*hh};
+      // kolano wysunięte do przodu (w stronę palców); bez kierunku – bliżej poprzedniego kolana
+      const dir = fsum ? fwd : Math.sign(P[S.toe].x - P[S.heel].x) || Math.sign(P[0].x - (P[7].x + P[8].x)/2);
+      const pick1 = dir ? (c1.x - c2.x)*dir >= 0 : (M.lastKnee ? Math.hypot(c1.x-M.lastKnee.x, c1.y-M.lastKnee.y) <= Math.hypot(c2.x-M.lastKnee.x, c2.y-M.lastKnee.y) : true);
+      ({x:kx, y:ky} = pick1 ? c1 : c2);
+    }
+    est(S.knee, kx, ky);
+  }
+  for(const s of ['L','R']) if(legMem[s]) legMem[s].lastKnee = {x:P[LEGS[s].knee].x, y:P[LEGS[s].knee].y};
 }
 
 function features(P, w, h, t, Praw){
@@ -785,7 +851,9 @@ function features(P, w, h, t, Praw){
   const pref = zl < zr - .05 ? 'L' : zr < zl - .05 ? 'R' : (vSum('L') >= vSum('R') ? 'L' : 'R');
   if(pref !== nearSide){ if(++nearVotes > 8){ nearSide = pref; nearVotes = 0; } } else nearVotes = 0;
   const I = side(nearSide), O = side(nearSide==='L'?'R':'L');
-  const pick = k => (P[I[k]].v >= .5 || P[O[k]].v <= P[I[k]].v) ? P[I[k]] : P[O[k]];
+  const pick = k => { const a = P[I[k]], b = P[O[k]];
+    if(a.est && !b.est && b.v >= .5) return b; // bliższa noga zasłonięta, dalsza widoczna – weź dalszą
+    return (a.v >= .5 || b.v <= a.v) ? a : b; };
   const sh = pick('sh'), el = pick('el'), wr = pick('wr'), hip = pick('hip'), knee = pick('knee'), ank = pick('ank'), heel = pick('heel'), toe = pick('toe');
 
   // kierunek „przodu”: stopy (pięta→palce); w wyciskaniu na ławce – w stronę głowy
@@ -829,7 +897,8 @@ function features(P, w, h, t, Praw){
   else if(miss.includes('wr') || miss.includes('el')) msg = ex==='press' ? 'Nie widać dłoni nad głową – odsuń telefon' : 'Nie widać rąk – popraw kadr';
   else if(miss.length) msg = 'Cała sylwetka musi być w kadrze';
   else if(ex!=='bench' && shoulderGap > .45) msg = 'Ustaw telefon dokładnie z boku';
-  setup = {ok:!msg, msg: msg || 'Ustawienie OK – widać całą sylwetkę'};
+  const guessed = !msg && need.some(k => pick(k).est);
+  setup = {ok:!msg, msg: msg || (guessed ? 'Ustawienie OK – zasłoniętą nogę szacuję' : 'Ustawienie OK – widać całą sylwetkę')};
 
   const q = Math.min(...need.map(k=>pick(k).v));
   return { t, w, h, P, I, near:nearSide, f, bar, barRaw, barSrc, handPt, mfx, sh, el, wr, hip, knee, ank, heel, toe,
@@ -1248,7 +1317,7 @@ function draw(w,h){
     const P = cur.P, I = cur.I;
     // szkielet: strona bliżej kamery wyraźnie, druga cienko
     const O = cur.near==='L' ? IDX.R : IDX.L;
-    const seg = (S, c, wid) => { for(const [a,b] of BONES){ const p=P[S[a]], q=P[S[b]]; if(p.v<VIS_MIN||q.v<VIS_MIN) continue; ctx.strokeStyle=c; ctx.lineWidth=wid; ctx.beginPath(); ctx.moveTo(MX(p.x),p.y); ctx.lineTo(MX(q.x),q.y); ctx.stroke(); } };
+    const seg = (S, c, wid) => { for(const [a,b] of BONES){ const p=P[S[a]], q=P[S[b]]; if(p.v<VIS_MIN||q.v<VIS_MIN) continue; ctx.strokeStyle=c; ctx.lineWidth=wid; ctx.setLineDash(p.est||q.est ? [wid*2, wid*1.6] : []); ctx.beginPath(); ctx.moveTo(MX(p.x),p.y); ctx.lineTo(MX(q.x),q.y); ctx.stroke(); } ctx.setLineDash([]); };
     ctx.lineCap = 'round';
     seg(O, 'rgba(255,255,255,.35)', lw*.6);
     seg(I, acc, lw);

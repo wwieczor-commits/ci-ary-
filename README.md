@@ -8,6 +8,7 @@ Aplikacja w przeglądarce (telefon, tablet, komputer) do oceny techniki ćwicze�
 
 - **Kamera na żywo** albo **film z galerii** („Analizuj film”).
 - Kontrola ustawienia telefonu (zielona ramka, gdy widać całą sylwetkę z boku).
+- **Noga zasłonięta talerzem lub gryfem**: kolano liczone z biodra i kostki oraz długości uda i podudzia (zmierzonych, gdy noga była widoczna, albo z proporcji ciała); stopy trzymane w ostatnim widocznym miejscu. Szacowane odcinki rysowane przerywaną linią.
 - Liczy powtórzenia i ocenia każde z nich kolorem (zielone / żółte / czerwone), podpowiedź głosem po każdym powtórzeniu.
 - **Tor gryfu względem środka stopy** w centymetrach. Pozycja gryfu z sylwetki albo – dokładniej – ze **śledzenia talerza** („Zaznacz talerz”: środek, potem krawędź; średnica 45 cm daje skalę).
 - Reguły techniki dla każdego ćwiczenia (głębokość przysiadu, gryf blisko nóg, biodra i barki razem, wyprost, łokcie, miejsce dotknięcia klatki…), prędkość gryfu i spadek prędkości w serii.
