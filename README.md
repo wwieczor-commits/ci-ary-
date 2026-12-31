@@ -1,4 +1,4 @@
-# BikeRc Siła – trening ze sztangą z kamerą telefonu
+# VIDMO – trening ze sztangą z kamerą telefonu
 
 Aplikacja w przeglądarce (telefon, tablet, komputer) do oceny techniki ćwiczeń ze sztangą. Ten sam silnik i wygląd co BikeRc Rehab: MediaPipe Pose działa na urządzeniu, obraz i filmy nie są nigdzie wysyłane.
 
