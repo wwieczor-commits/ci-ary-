@@ -2,7 +2,7 @@
 
 Aplikacja w przeglądarce (telefon, tablet, komputer) do oceny techniki ćwiczeń ze sztangą. Ten sam silnik i wygląd co BikeRc Rehab: MediaPipe Pose działa na urządzeniu, obraz i filmy nie są nigdzie wysyłane.
 
-Ćwiczenia (MVP): przysiad, martwy ciąg, wyciskanie żołnierskie, wyciskanie leżąc.
+Ćwiczenia (MVP): przysiad, martwy ciąg, wyciskanie nad głowę, wyciskanie na ławce.
 
 ## Co robi
 
