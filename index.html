@@ -250,8 +250,8 @@ nav.tabs button.on{color:var(--accent)}
   <span class="sp"></span>
   <span class="pill" id="status"><span class="dot"></span><span id="statusTxt">Ładowanie…</span></span>
   <div class="exbar" id="exBar">
-    <button data-e="squat" class="on"><svg viewBox="0 0 24 24"><path d="M3 6h18M5 4v4M19 4v4"/><circle cx="12" cy="9" r="1.6"/><path d="M12 11v4l-3 2v3M12 15l3 2v3"/></svg>Przysiad</button>
-    <button data-e="deadlift"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.6"/><path d="M12 6.5v6M12 12.5l-2 4v3M12 12.5l2 4v3M8.5 10.5h7M3 18h18M5 16v4M19 16v4"/></svg>Martwy ciąg</button>
+    <button data-e="squat"><svg viewBox="0 0 24 24"><path d="M3 6h18M5 4v4M19 4v4"/><circle cx="12" cy="9" r="1.6"/><path d="M12 11v4l-3 2v3M12 15l3 2v3"/></svg>Przysiad</button>
+    <button data-e="deadlift" class="on"><svg viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="1.6"/><path d="M12 6.5v6M12 12.5l-2 4v3M12 12.5l2 4v3M8.5 10.5h7M3 18h18M5 16v4M19 16v4"/></svg>Martwy ciąg</button>
     <button data-e="press"><svg viewBox="0 0 24 24"><path d="M3 3h18M5 1.5v3M19 1.5v3M8 3l1.5 5M16 3l-1.5 5"/><circle cx="12" cy="8.5" r="1.6"/><path d="M12 10.5v5l-2 5M12 15.5l2 5"/></svg>Wyciskanie nad głowę</button>
     <button data-e="bench"><svg viewBox="0 0 24 24"><path d="M3 15h14M5 15v5M15 15v5"/><circle cx="5" cy="12.5" r="1.6"/><path d="M7 13h9l2 3v4M10 13V7M14 13V7M7 7h10M9 5.5v3M15 5.5v3"/></svg>Wyciskanie na ławce</button>
   </div>
@@ -460,7 +460,7 @@ let modelKind = 'full', devPref = 'GPU';
 let stream = null, facing = 'environment', src = null, fileUrl = null, fileName = '';
 let running = false, lastVidTime = -1, lastTs = 0, fpsN = 0, fpsT = performance.now(), lastUi = 0;
 let filters = [], legMem = null, pts = null, cur = null, wakeLock = null;
-let ex = 'squat';
+let ex = 'deadlift';   // po otwarciu aplikacji zawsze martwy ciąg
 let recording = false, countdownEnd = 0, recStart = 0, samples = [], fsm = null, liveReps = [], snaps = [], snapCanvas = null, snapBest = -1, snapPending = false;
 let nearSide = 'L', nearVotes = 0, faceBuf = [];
 let setup = {ok:false, msg:''};
@@ -502,7 +502,6 @@ if(settings.voice===false) $('#voice').checked = false;
 if(settings.countdown===false) $('#countdown').checked = false;
 if(settings.rate) $('#rate').value = settings.rate;
 if(settings.blur===false) $('#blur').checked = false;
-if(settings.ex && EX[settings.ex]) ex = settings.ex;
 settings.weights = settings.weights || {};
 function saveSettings(){
   settings = {...settings, model:modelKind, dev:devPref, smooth:$('#smooth').value, height:$('#height').value, plateD:$('#plateD').value,
